@@ -1,26 +1,80 @@
-import { useState, useMemo } from "react";
-import { Plus, Search, FolderOpen } from "lucide-react";
+import { useState, useMemo, useEffect } from "react";
+import { Plus, Search, FolderOpen, ExternalLink, Github, Pencil, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import { Toaster } from "./components/ui/sonner";
 import { Button } from "./components/ui/button";
 import { Input } from "./components/ui/input";
+import { Label } from "./components/ui/label";
 import {
-  PortfolioCard,
-  PortfolioItem,
-  PortfolioCategory,
-} from "./components/PortfolioCard";
-import { PortfolioFormDialog } from "./components/PortfolioFormDialog";
-import { PortfolioDeleteDialog } from "./components/PortfolioDeleteDialog";
+  Dialog, DialogContent, DialogDescription,
+  DialogFooter, DialogHeader, DialogTitle,
+} from "./components/ui/dialog";
+import {
+  AlertDialog, AlertDialogAction, AlertDialogCancel,
+  AlertDialogContent, AlertDialogDescription,
+  AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
+} from "./components/ui/alert-dialog";
+import {
+  Select, SelectContent, SelectItem,
+  SelectTrigger, SelectValue,
+} from "./components/ui/select";
+
+// ─── Types ───────────────────────────────────────────────────────────────────
+
+type PortfolioCategory = "Web Design" | "Mobile App" | "Branding" | "UI/UX" | "Full Stack" | "Other";
+type PortfolioStatus = "Published" | "Draft" | "Archived";
+
+interface PortfolioItem {
+  id: string;
+  title: string;
+  description: string;
+  category: PortfolioCategory;
+  technologies: string[];
+  imageUrl: string;
+  liveUrl: string;
+  githubUrl: string;
+  status: PortfolioStatus;
+  year: string;
+}
+
+// ─── Constants ───────────────────────────────────────────────────────────────
 
 const FILTER_TABS: Array<"All" | PortfolioCategory> = [
-  "All",
-  "Web Design",
-  "Full Stack",
-  "Mobile App",
-  "UI/UX",
-  "Branding",
-  "Other",
+  "All", "Web Design", "Full Stack", "Mobile App", "UI/UX", "Branding", "Other",
 ];
+
+const CATEGORIES: PortfolioCategory[] = [
+  "Web Design", "Mobile App", "Branding", "UI/UX", "Full Stack", "Other",
+];
+
+const STATUSES: PortfolioStatus[] = ["Published", "Draft", "Archived"];
+
+const CATEGORY_COLORS: Record<PortfolioCategory, string> = {
+  "Web Design": "bg-violet-500/15 text-violet-300 border-violet-500/20",
+  "Mobile App": "bg-cyan-500/15 text-cyan-300 border-cyan-500/20",
+  Branding: "bg-amber-500/15 text-amber-300 border-amber-500/20",
+  "UI/UX": "bg-pink-500/15 text-pink-300 border-pink-500/20",
+  "Full Stack": "bg-emerald-500/15 text-emerald-300 border-emerald-500/20",
+  Other: "bg-slate-500/15 text-slate-300 border-slate-500/20",
+};
+
+const STATUS_CONFIG: Record<PortfolioStatus, { label: string; style: string }> = {
+  Published: { label: "Published", style: "bg-emerald-500/15 text-emerald-400" },
+  Draft: { label: "Draft", style: "bg-amber-500/15 text-amber-400" },
+  Archived: { label: "Archived", style: "bg-slate-500/15 text-slate-400" },
+};
+
+const EMPTY_FORM = {
+  title: "",
+  description: "",
+  category: "Web Design" as PortfolioCategory,
+  technologies: [] as string[],
+  imageUrl: "",
+  liveUrl: "",
+  githubUrl: "",
+  status: "Draft" as PortfolioStatus,
+  year: new Date().getFullYear().toString(),
+};
 
 const SAMPLE_DATA: PortfolioItem[] = [
   {
@@ -30,8 +84,7 @@ const SAMPLE_DATA: PortfolioItem[] = [
       "A fully responsive online store with product filtering, cart management, and Stripe-powered checkout. Designed for a sustainable fashion brand.",
     category: "Full Stack",
     technologies: ["Next.js", "TypeScript", "Tailwind CSS", "Stripe", "Prisma"],
-    imageUrl:
-      "https://images.unsplash.com/photo-1460925895917-afdab827c52f?w=800&h=400&fit=crop&auto=format",
+    imageUrl: "https://images.unsplash.com/photo-1460925895917-afdab827c52f?w=800&h=400&fit=crop&auto=format",
     liveUrl: "https://example.com",
     githubUrl: "https://github.com",
     status: "Published",
@@ -44,8 +97,7 @@ const SAMPLE_DATA: PortfolioItem[] = [
       "Complete visual identity for an organic food startup. Includes logo design, color system, typography, packaging, and brand guidelines.",
     category: "Branding",
     technologies: ["Figma", "Illustrator", "After Effects"],
-    imageUrl:
-      "https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?w=800&h=400&fit=crop&auto=format",
+    imageUrl: "https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?w=800&h=400&fit=crop&auto=format",
     liveUrl: "",
     githubUrl: "",
     status: "Published",
@@ -58,8 +110,7 @@ const SAMPLE_DATA: PortfolioItem[] = [
       "Cross-platform mobile app for tracking workouts, nutrition, and recovery. Features AI-powered recommendations and social challenges.",
     category: "Mobile App",
     technologies: ["React Native", "Expo", "Firebase", "Redux"],
-    imageUrl:
-      "https://images.unsplash.com/photo-1576678927484-cc907957088c?w=800&h=400&fit=crop&auto=format",
+    imageUrl: "https://images.unsplash.com/photo-1576678927484-cc907957088c?w=800&h=400&fit=crop&auto=format",
     liveUrl: "https://example.com",
     githubUrl: "https://github.com",
     status: "Published",
@@ -72,8 +123,7 @@ const SAMPLE_DATA: PortfolioItem[] = [
       "A comprehensive component library and design system built for a SaaS product. Covers 80+ components with full dark mode support.",
     category: "UI/UX",
     technologies: ["Figma", "React", "Storybook", "TypeScript"],
-    imageUrl:
-      "https://images.unsplash.com/photo-1545235617-9465d2a55698?w=800&h=400&fit=crop&auto=format",
+    imageUrl: "https://images.unsplash.com/photo-1545235617-9465d2a55698?w=800&h=400&fit=crop&auto=format",
     liveUrl: "",
     githubUrl: "https://github.com",
     status: "Draft",
@@ -86,8 +136,7 @@ const SAMPLE_DATA: PortfolioItem[] = [
       "Award-winning marketing site for a creative agency. Features scroll-driven animations, WebGL backgrounds, and a custom CMS integration.",
     category: "Web Design",
     technologies: ["Astro", "GSAP", "Three.js", "Sanity"],
-    imageUrl:
-      "https://images.unsplash.com/photo-1467232004584-a241de8bcf5d?w=800&h=400&fit=crop&auto=format",
+    imageUrl: "https://images.unsplash.com/photo-1467232004584-a241de8bcf5d?w=800&h=400&fit=crop&auto=format",
     liveUrl: "https://example.com",
     githubUrl: "",
     status: "Published",
@@ -100,14 +149,299 @@ const SAMPLE_DATA: PortfolioItem[] = [
       "Real-time business intelligence dashboard with interactive charts, custom widgets, and role-based access control for enterprise teams.",
     category: "Full Stack",
     technologies: ["React", "D3.js", "Node.js", "PostgreSQL", "Redis"],
-    imageUrl:
-      "https://images.unsplash.com/photo-1551288049-bebda4e38f71?w=800&h=400&fit=crop&auto=format",
+    imageUrl: "https://images.unsplash.com/photo-1551288049-bebda4e38f71?w=800&h=400&fit=crop&auto=format",
     liveUrl: "",
     githubUrl: "https://github.com",
     status: "Archived",
     year: "2022",
   },
 ];
+
+// ─── PortfolioCard ────────────────────────────────────────────────────────────
+
+function PortfolioCard({
+  item,
+  onEdit,
+  onDelete,
+}: {
+  item: PortfolioItem;
+  onEdit: (item: PortfolioItem) => void;
+  onDelete: (id: string) => void;
+}) {
+  const status = STATUS_CONFIG[item.status];
+  const catColor = CATEGORY_COLORS[item.category];
+
+  return (
+    <div className="group relative flex flex-col overflow-hidden rounded-xl border border-white/8 bg-card transition-all duration-300 hover:border-white/16 hover:shadow-lg hover:shadow-indigo-500/5">
+      <div className="relative h-48 overflow-hidden bg-muted">
+        <img
+          src={item.imageUrl}
+          alt={item.title}
+          className="size-full object-cover transition-transform duration-500 group-hover:scale-105"
+          onError={(e) => {
+            (e.target as HTMLImageElement).src =
+              "https://images.unsplash.com/photo-1555066931-4365d14431b9?w=800&h=400&fit=crop&auto=format";
+          }}
+        />
+        <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-transparent to-transparent" />
+
+        <div className="absolute right-3 top-3">
+          <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs ${status.style}`}>
+            <span className="size-1.5 rounded-full bg-current" />
+            {status.label}
+          </span>
+        </div>
+
+        <div className="absolute bottom-3 right-3 flex gap-2 opacity-0 transition-opacity duration-200 group-hover:opacity-100">
+          {item.liveUrl && (
+            <a href={item.liveUrl} target="_blank" rel="noopener noreferrer"
+              className="flex size-8 items-center justify-center rounded-lg bg-white/10 backdrop-blur-sm transition-colors hover:bg-white/20">
+              <ExternalLink className="size-3.5 text-white" />
+            </a>
+          )}
+          {item.githubUrl && (
+            <a href={item.githubUrl} target="_blank" rel="noopener noreferrer"
+              className="flex size-8 items-center justify-center rounded-lg bg-white/10 backdrop-blur-sm transition-colors hover:bg-white/20">
+              <Github className="size-3.5 text-white" />
+            </a>
+          )}
+        </div>
+      </div>
+
+      <div className="flex flex-1 flex-col gap-3 p-4">
+        <div className="flex items-center justify-between">
+          <span className={`inline-flex items-center rounded-md border px-2 py-0.5 text-xs ${catColor}`}>
+            {item.category}
+          </span>
+          <span className="text-xs text-muted-foreground">{item.year}</span>
+        </div>
+
+        <h3 className="leading-snug text-foreground">{item.title}</h3>
+
+        <p className="line-clamp-2 flex-1 text-sm text-muted-foreground">
+          {item.description}
+        </p>
+
+        {item.technologies.length > 0 && (
+          <div className="flex flex-wrap gap-1.5">
+            {item.technologies.slice(0, 4).map((tech) => (
+              <span key={tech}
+                className="rounded-md bg-secondary px-2 py-0.5 text-xs text-secondary-foreground">
+                {tech}
+              </span>
+            ))}
+            {item.technologies.length > 4 && (
+              <span className="rounded-md bg-secondary px-2 py-0.5 text-xs text-muted-foreground">
+                +{item.technologies.length - 4}
+              </span>
+            )}
+          </div>
+        )}
+
+        <div className="flex items-center justify-end gap-1.5 border-t border-white/6 pt-3">
+          <Button variant="ghost" size="sm" onClick={() => onEdit(item)}
+            className="h-8 gap-1.5 px-3 text-xs text-muted-foreground hover:text-foreground">
+            <Pencil className="size-3.5" /> Edit
+          </Button>
+          <Button variant="ghost" size="sm" onClick={() => onDelete(item.id)}
+            className="h-8 gap-1.5 px-3 text-xs text-muted-foreground hover:text-red-400">
+            <Trash2 className="size-3.5" /> Delete
+          </Button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ─── PortfolioFormDialog ──────────────────────────────────────────────────────
+
+function PortfolioFormDialog({
+  open,
+  onOpenChange,
+  onSubmit,
+  editData,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  onSubmit: (data: Omit<PortfolioItem, "id">) => void;
+  editData?: PortfolioItem | null;
+}) {
+  const [form, setForm] = useState(EMPTY_FORM);
+  const [techInput, setTechInput] = useState("");
+
+  useEffect(() => {
+    setForm(editData ? {
+      title: editData.title,
+      description: editData.description,
+      category: editData.category,
+      technologies: editData.technologies,
+      imageUrl: editData.imageUrl,
+      liveUrl: editData.liveUrl,
+      githubUrl: editData.githubUrl,
+      status: editData.status,
+      year: editData.year,
+    } : EMPTY_FORM);
+    setTechInput("");
+  }, [editData, open]);
+
+  const addTech = () => {
+    const tag = techInput.trim();
+    if (tag && !form.technologies.includes(tag))
+      setForm({ ...form, technologies: [...form.technologies, tag] });
+    setTechInput("");
+  };
+
+  const removeTech = (tech: string) =>
+    setForm({ ...form, technologies: form.technologies.filter((t) => t !== tech) });
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-[560px]">
+        <DialogHeader>
+          <DialogTitle>{editData ? "Edit Project" : "Add New Project"}</DialogTitle>
+          <DialogDescription>
+            {editData ? "Update your portfolio project details." : "Add a new project to your portfolio."}
+          </DialogDescription>
+        </DialogHeader>
+
+        <form onSubmit={(e) => { e.preventDefault(); onSubmit(form); }}>
+          <div className="grid gap-4 py-2">
+            <div className="grid gap-1.5">
+              <Label htmlFor="pf-title">Project Title</Label>
+              <Input id="pf-title" value={form.title} required placeholder="e.g. E-commerce Redesign"
+                onChange={(e) => setForm({ ...form, title: e.target.value })} />
+            </div>
+
+            <div className="grid gap-1.5">
+              <Label htmlFor="pf-desc">Description</Label>
+              <textarea id="pf-desc" value={form.description} required rows={3}
+                placeholder="Briefly describe this project..."
+                onChange={(e) => setForm({ ...form, description: e.target.value })}
+                className="w-full resize-none rounded-md border border-border bg-input-background px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring/50" />
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
+              <div className="grid gap-1.5">
+                <Label>Category</Label>
+                <Select value={form.category}
+                  onValueChange={(v) => setForm({ ...form, category: v as PortfolioCategory })}>
+                  <SelectTrigger><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    {CATEGORIES.map((c) => <SelectItem key={c} value={c}>{c}</SelectItem>)}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="grid gap-1.5">
+                <Label>Status</Label>
+                <Select value={form.status}
+                  onValueChange={(v) => setForm({ ...form, status: v as PortfolioStatus })}>
+                  <SelectTrigger><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    {STATUSES.map((s) => <SelectItem key={s} value={s}>{s}</SelectItem>)}
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+
+            <div className="grid gap-1.5">
+              <Label htmlFor="pf-year">Year</Label>
+              <Input id="pf-year" value={form.year} required placeholder="2024"
+                onChange={(e) => setForm({ ...form, year: e.target.value })} />
+            </div>
+
+            <div className="grid gap-1.5">
+              <Label htmlFor="pf-tech">Technologies</Label>
+              <div className="flex gap-2">
+                <Input id="pf-tech" value={techInput} placeholder="Type a tech and press Enter"
+                  onChange={(e) => setTechInput(e.target.value)}
+                  onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); addTech(); } }} />
+                <Button type="button" variant="outline" onClick={addTech}>Add</Button>
+              </div>
+              {form.technologies.length > 0 && (
+                <div className="flex flex-wrap gap-1.5 pt-1">
+                  {form.technologies.map((tech) => (
+                    <span key={tech}
+                      className="inline-flex items-center gap-1 rounded-md bg-secondary px-2 py-0.5 text-xs text-secondary-foreground">
+                      {tech}
+                      <button type="button" onClick={() => removeTech(tech)}
+                        className="ml-0.5 text-muted-foreground hover:text-foreground">
+                        <X className="size-3" />
+                      </button>
+                    </span>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <div className="grid gap-1.5">
+              <Label htmlFor="pf-image">Image URL</Label>
+              <Input id="pf-image" value={form.imageUrl} placeholder="https://images.unsplash.com/..."
+                onChange={(e) => setForm({ ...form, imageUrl: e.target.value })} />
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
+              <div className="grid gap-1.5">
+                <Label htmlFor="pf-live">Live URL</Label>
+                <Input id="pf-live" value={form.liveUrl} placeholder="https://..."
+                  onChange={(e) => setForm({ ...form, liveUrl: e.target.value })} />
+              </div>
+              <div className="grid gap-1.5">
+                <Label htmlFor="pf-github">GitHub URL</Label>
+                <Input id="pf-github" value={form.githubUrl} placeholder="https://github.com/..."
+                  onChange={(e) => setForm({ ...form, githubUrl: e.target.value })} />
+              </div>
+            </div>
+          </div>
+
+          <DialogFooter className="pt-4">
+            <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>
+            <Button type="submit">{editData ? "Save Changes" : "Add Project"}</Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+// ─── PortfolioDeleteDialog ────────────────────────────────────────────────────
+
+function PortfolioDeleteDialog({
+  open,
+  onOpenChange,
+  onConfirm,
+  projectTitle,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  onConfirm: () => void;
+  projectTitle?: string;
+}) {
+  return (
+    <AlertDialog open={open} onOpenChange={onOpenChange}>
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>Delete Project</AlertDialogTitle>
+          <AlertDialogDescription>
+            Are you sure you want to delete{" "}
+            {projectTitle
+              ? <span className="text-foreground">"{projectTitle}"</span>
+              : "this project"}
+            ? This action cannot be undone.
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel>Cancel</AlertDialogCancel>
+          <AlertDialogAction onClick={onConfirm}
+            className="bg-destructive text-white hover:bg-destructive/90">
+            Delete
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+  );
+}
+
+// ─── App ──────────────────────────────────────────────────────────────────────
 
 export default function App() {
   const [items, setItems] = useState<PortfolioItem[]>(SAMPLE_DATA);
@@ -118,48 +452,32 @@ export default function App() {
   const [activeFilter, setActiveFilter] = useState<"All" | PortfolioCategory>("All");
   const [searchQuery, setSearchQuery] = useState("");
 
-  const filtered = useMemo(() => {
-    return items.filter((item) => {
-      const matchesFilter =
-        activeFilter === "All" || item.category === activeFilter;
+  const filtered = useMemo(() =>
+    items.filter((item) => {
+      const matchesFilter = activeFilter === "All" || item.category === activeFilter;
       const q = searchQuery.toLowerCase();
-      const matchesSearch =
-        !q ||
+      const matchesSearch = !q ||
         item.title.toLowerCase().includes(q) ||
         item.description.toLowerCase().includes(q) ||
         item.technologies.some((t) => t.toLowerCase().includes(q));
       return matchesFilter && matchesSearch;
-    });
-  }, [items, activeFilter, searchQuery]);
+    }),
+  [items, activeFilter, searchQuery]);
 
   const handleCreate = (data: Omit<PortfolioItem, "id">) => {
-    const newItem: PortfolioItem = { ...data, id: Date.now().toString() };
-    setItems([newItem, ...items]);
+    setItems([{ ...data, id: Date.now().toString() }, ...items]);
     setIsFormOpen(false);
     toast.success("Project added to portfolio!");
   };
 
   const handleUpdate = (data: Omit<PortfolioItem, "id">) => {
     if (!editingItem) return;
-    setItems(
-      items.map((item) =>
-        item.id === editingItem.id ? { ...data, id: item.id } : item
-      )
-    );
+    setItems(items.map((item) =>
+      item.id === editingItem.id ? { ...data, id: item.id } : item
+    ));
     setIsFormOpen(false);
     setEditingItem(null);
     toast.success("Project updated successfully!");
-  };
-
-  const handleEdit = (item: PortfolioItem) => {
-    setEditingItem(item);
-    setIsFormOpen(true);
-  };
-
-  const handleDeleteClick = (id: string) => {
-    const item = items.find((i) => i.id === id) ?? null;
-    setDeletingItem(item);
-    setIsDeleteOpen(true);
   };
 
   const handleDeleteConfirm = () => {
@@ -170,16 +488,8 @@ export default function App() {
     toast.success("Project removed from portfolio.");
   };
 
-  const handleAddNew = () => {
-    setEditingItem(null);
-    setIsFormOpen(true);
-  };
-
   return (
-    <div
-      className="min-h-screen bg-background"
-      style={{ fontFamily: "'Plus Jakarta Sans', sans-serif" }}
-    >
+    <div className="min-h-screen bg-background" style={{ fontFamily: "'Plus Jakarta Sans', sans-serif" }}>
       <header className="border-b border-border bg-card/50 backdrop-blur-sm">
         <div className="mx-auto flex max-w-7xl items-center justify-between px-6 py-4">
           <div className="flex items-center gap-3">
@@ -193,9 +503,8 @@ export default function App() {
               </p>
             </div>
           </div>
-          <Button onClick={handleAddNew} className="gap-2">
-            <Plus className="size-4" />
-            Add Project
+          <Button onClick={() => { setEditingItem(null); setIsFormOpen(true); }} className="gap-2">
+            <Plus className="size-4" /> Add Project
           </Button>
         </div>
       </header>
@@ -204,24 +513,17 @@ export default function App() {
         <div className="mb-8 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div className="relative max-w-xs flex-1">
             <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-            <Input
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search projects..."
-              className="pl-9"
-            />
+            <Input value={searchQuery} placeholder="Search projects..." className="pl-9"
+              onChange={(e) => setSearchQuery(e.target.value)} />
           </div>
           <div className="flex flex-wrap gap-1.5">
             {FILTER_TABS.map((tab) => (
-              <button
-                key={tab}
-                onClick={() => setActiveFilter(tab)}
+              <button key={tab} onClick={() => setActiveFilter(tab)}
                 className={`rounded-lg px-3 py-1.5 text-sm transition-colors ${
                   activeFilter === tab
                     ? "bg-primary text-primary-foreground"
                     : "bg-secondary text-secondary-foreground hover:bg-secondary/80"
-                }`}
-              >
+                }`}>
                 {tab}
               </button>
             ))}
@@ -240,20 +542,17 @@ export default function App() {
                 : "Get started by adding your first project."}
             </p>
             {!searchQuery && activeFilter === "All" && (
-              <Button onClick={handleAddNew} className="gap-2">
-                <Plus className="size-4" />
-                Add Your First Project
+              <Button onClick={() => { setEditingItem(null); setIsFormOpen(true); }} className="gap-2">
+                <Plus className="size-4" /> Add Your First Project
               </Button>
             )}
           </div>
         ) : (
           <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
             {filtered.map((item) => (
-              <PortfolioCard
-                key={item.id}
-                item={item}
-                onEdit={handleEdit}
-                onDelete={handleDeleteClick}
+              <PortfolioCard key={item.id} item={item}
+                onEdit={(item) => { setEditingItem(item); setIsFormOpen(true); }}
+                onDelete={(id) => { setDeletingItem(items.find((i) => i.id === id) ?? null); setIsDeleteOpen(true); }}
               />
             ))}
           </div>
@@ -262,10 +561,7 @@ export default function App() {
 
       <PortfolioFormDialog
         open={isFormOpen}
-        onOpenChange={(open) => {
-          setIsFormOpen(open);
-          if (!open) setEditingItem(null);
-        }}
+        onOpenChange={(open) => { setIsFormOpen(open); if (!open) setEditingItem(null); }}
         onSubmit={editingItem ? handleUpdate : handleCreate}
         editData={editingItem}
       />
