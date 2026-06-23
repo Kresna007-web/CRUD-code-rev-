@@ -1,0 +1,283 @@
+import { useState, useMemo } from "react";
+import { Plus, Search, FolderOpen } from "lucide-react";
+import { toast } from "sonner";
+import { Toaster } from "./components/ui/sonner";
+import { Button } from "./components/ui/button";
+import { Input } from "./components/ui/input";
+import {
+  PortfolioCard,
+  PortfolioItem,
+  PortfolioCategory,
+} from "./components/PortfolioCard";
+import { PortfolioFormDialog } from "./components/PortfolioFormDialog";
+import { PortfolioDeleteDialog } from "./components/PortfolioDeleteDialog";
+
+const FILTER_TABS: Array<"All" | PortfolioCategory> = [
+  "All",
+  "Web Design",
+  "Full Stack",
+  "Mobile App",
+  "UI/UX",
+  "Branding",
+  "Other",
+];
+
+const SAMPLE_DATA: PortfolioItem[] = [
+  {
+    id: "1",
+    title: "Luminary E-commerce Platform",
+    description:
+      "A fully responsive online store with product filtering, cart management, and Stripe-powered checkout. Designed for a sustainable fashion brand.",
+    category: "Full Stack",
+    technologies: ["Next.js", "TypeScript", "Tailwind CSS", "Stripe", "Prisma"],
+    imageUrl:
+      "https://images.unsplash.com/photo-1460925895917-afdab827c52f?w=800&h=400&fit=crop&auto=format",
+    liveUrl: "https://example.com",
+    githubUrl: "https://github.com",
+    status: "Published",
+    year: "2024",
+  },
+  {
+    id: "2",
+    title: "Verdant — Brand Identity System",
+    description:
+      "Complete visual identity for an organic food startup. Includes logo design, color system, typography, packaging, and brand guidelines.",
+    category: "Branding",
+    technologies: ["Figma", "Illustrator", "After Effects"],
+    imageUrl:
+      "https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?w=800&h=400&fit=crop&auto=format",
+    liveUrl: "",
+    githubUrl: "",
+    status: "Published",
+    year: "2024",
+  },
+  {
+    id: "3",
+    title: "Pulse — Fitness Tracking App",
+    description:
+      "Cross-platform mobile app for tracking workouts, nutrition, and recovery. Features AI-powered recommendations and social challenges.",
+    category: "Mobile App",
+    technologies: ["React Native", "Expo", "Firebase", "Redux"],
+    imageUrl:
+      "https://images.unsplash.com/photo-1576678927484-cc907957088c?w=800&h=400&fit=crop&auto=format",
+    liveUrl: "https://example.com",
+    githubUrl: "https://github.com",
+    status: "Published",
+    year: "2023",
+  },
+  {
+    id: "4",
+    title: "Arcana Design System",
+    description:
+      "A comprehensive component library and design system built for a SaaS product. Covers 80+ components with full dark mode support.",
+    category: "UI/UX",
+    technologies: ["Figma", "React", "Storybook", "TypeScript"],
+    imageUrl:
+      "https://images.unsplash.com/photo-1545235617-9465d2a55698?w=800&h=400&fit=crop&auto=format",
+    liveUrl: "",
+    githubUrl: "https://github.com",
+    status: "Draft",
+    year: "2024",
+  },
+  {
+    id: "5",
+    title: "Meridian Agency Website",
+    description:
+      "Award-winning marketing site for a creative agency. Features scroll-driven animations, WebGL backgrounds, and a custom CMS integration.",
+    category: "Web Design",
+    technologies: ["Astro", "GSAP", "Three.js", "Sanity"],
+    imageUrl:
+      "https://images.unsplash.com/photo-1467232004584-a241de8bcf5d?w=800&h=400&fit=crop&auto=format",
+    liveUrl: "https://example.com",
+    githubUrl: "",
+    status: "Published",
+    year: "2023",
+  },
+  {
+    id: "6",
+    title: "Nova Analytics Dashboard",
+    description:
+      "Real-time business intelligence dashboard with interactive charts, custom widgets, and role-based access control for enterprise teams.",
+    category: "Full Stack",
+    technologies: ["React", "D3.js", "Node.js", "PostgreSQL", "Redis"],
+    imageUrl:
+      "https://images.unsplash.com/photo-1551288049-bebda4e38f71?w=800&h=400&fit=crop&auto=format",
+    liveUrl: "",
+    githubUrl: "https://github.com",
+    status: "Archived",
+    year: "2022",
+  },
+];
+
+export default function App() {
+  const [items, setItems] = useState<PortfolioItem[]>(SAMPLE_DATA);
+  const [isFormOpen, setIsFormOpen] = useState(false);
+  const [isDeleteOpen, setIsDeleteOpen] = useState(false);
+  const [editingItem, setEditingItem] = useState<PortfolioItem | null>(null);
+  const [deletingItem, setDeletingItem] = useState<PortfolioItem | null>(null);
+  const [activeFilter, setActiveFilter] = useState<"All" | PortfolioCategory>("All");
+  const [searchQuery, setSearchQuery] = useState("");
+
+  const filtered = useMemo(() => {
+    return items.filter((item) => {
+      const matchesFilter =
+        activeFilter === "All" || item.category === activeFilter;
+      const q = searchQuery.toLowerCase();
+      const matchesSearch =
+        !q ||
+        item.title.toLowerCase().includes(q) ||
+        item.description.toLowerCase().includes(q) ||
+        item.technologies.some((t) => t.toLowerCase().includes(q));
+      return matchesFilter && matchesSearch;
+    });
+  }, [items, activeFilter, searchQuery]);
+
+  const handleCreate = (data: Omit<PortfolioItem, "id">) => {
+    const newItem: PortfolioItem = { ...data, id: Date.now().toString() };
+    setItems([newItem, ...items]);
+    setIsFormOpen(false);
+    toast.success("Project added to portfolio!");
+  };
+
+  const handleUpdate = (data: Omit<PortfolioItem, "id">) => {
+    if (!editingItem) return;
+    setItems(
+      items.map((item) =>
+        item.id === editingItem.id ? { ...data, id: item.id } : item
+      )
+    );
+    setIsFormOpen(false);
+    setEditingItem(null);
+    toast.success("Project updated successfully!");
+  };
+
+  const handleEdit = (item: PortfolioItem) => {
+    setEditingItem(item);
+    setIsFormOpen(true);
+  };
+
+  const handleDeleteClick = (id: string) => {
+    const item = items.find((i) => i.id === id) ?? null;
+    setDeletingItem(item);
+    setIsDeleteOpen(true);
+  };
+
+  const handleDeleteConfirm = () => {
+    if (!deletingItem) return;
+    setItems(items.filter((i) => i.id !== deletingItem.id));
+    setIsDeleteOpen(false);
+    setDeletingItem(null);
+    toast.success("Project removed from portfolio.");
+  };
+
+  const handleAddNew = () => {
+    setEditingItem(null);
+    setIsFormOpen(true);
+  };
+
+  return (
+    <div
+      className="min-h-screen bg-background"
+      style={{ fontFamily: "'Plus Jakarta Sans', sans-serif" }}
+    >
+      <header className="border-b border-border bg-card/50 backdrop-blur-sm">
+        <div className="mx-auto flex max-w-7xl items-center justify-between px-6 py-4">
+          <div className="flex items-center gap-3">
+            <div className="flex size-8 items-center justify-center rounded-lg bg-primary">
+              <FolderOpen className="size-4 text-primary-foreground" />
+            </div>
+            <div>
+              <h1 className="leading-none text-foreground">Portfolio</h1>
+              <p className="text-xs text-muted-foreground">
+                {items.length} project{items.length !== 1 ? "s" : ""}
+              </p>
+            </div>
+          </div>
+          <Button onClick={handleAddNew} className="gap-2">
+            <Plus className="size-4" />
+            Add Project
+          </Button>
+        </div>
+      </header>
+
+      <main className="mx-auto max-w-7xl px-6 py-8">
+        <div className="mb-8 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+          <div className="relative max-w-xs flex-1">
+            <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+            <Input
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Search projects..."
+              className="pl-9"
+            />
+          </div>
+          <div className="flex flex-wrap gap-1.5">
+            {FILTER_TABS.map((tab) => (
+              <button
+                key={tab}
+                onClick={() => setActiveFilter(tab)}
+                className={`rounded-lg px-3 py-1.5 text-sm transition-colors ${
+                  activeFilter === tab
+                    ? "bg-primary text-primary-foreground"
+                    : "bg-secondary text-secondary-foreground hover:bg-secondary/80"
+                }`}
+              >
+                {tab}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {filtered.length === 0 ? (
+          <div className="flex flex-col items-center justify-center py-24 text-center">
+            <div className="mb-4 flex size-16 items-center justify-center rounded-2xl bg-secondary">
+              <FolderOpen className="size-7 text-muted-foreground" />
+            </div>
+            <h3 className="mb-1 text-foreground">No projects found</h3>
+            <p className="mb-6 text-sm text-muted-foreground">
+              {searchQuery || activeFilter !== "All"
+                ? "Try adjusting your search or filter."
+                : "Get started by adding your first project."}
+            </p>
+            {!searchQuery && activeFilter === "All" && (
+              <Button onClick={handleAddNew} className="gap-2">
+                <Plus className="size-4" />
+                Add Your First Project
+              </Button>
+            )}
+          </div>
+        ) : (
+          <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+            {filtered.map((item) => (
+              <PortfolioCard
+                key={item.id}
+                item={item}
+                onEdit={handleEdit}
+                onDelete={handleDeleteClick}
+              />
+            ))}
+          </div>
+        )}
+      </main>
+
+      <PortfolioFormDialog
+        open={isFormOpen}
+        onOpenChange={(open) => {
+          setIsFormOpen(open);
+          if (!open) setEditingItem(null);
+        }}
+        onSubmit={editingItem ? handleUpdate : handleCreate}
+        editData={editingItem}
+      />
+
+      <PortfolioDeleteDialog
+        open={isDeleteOpen}
+        onOpenChange={setIsDeleteOpen}
+        onConfirm={handleDeleteConfirm}
+        projectTitle={deletingItem?.title}
+      />
+
+      <Toaster />
+    </div>
+  );
+}
